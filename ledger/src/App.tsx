@@ -15,7 +15,7 @@ import Recurring from './pages/Recurring';
 import Accounts from './pages/Accounts';
 import Reports from './pages/Reports';
 import Debt from './pages/Debt';
-import Taxes from './pages/Taxes';
+import AuTax from './pages/AuTax';
 import Connections, { ForgotPassword, PasswordForm, addPasskey, deviceName, passkeySignIn, passkeysPossible } from './pages/Connections';
 import Setup from './pages/Setup';
 import About from './pages/About';
@@ -110,7 +110,7 @@ function TaxesOff() {
     <div className="stack">
       <section className="card">
         <div className="card-head"><h2>The tax section is switched off</h2></div>
-        <p className="sub first">Ledger's tax estimate covers United States federal and state income tax only, and this household has switched it off. Everything else in Ledger works as usual.</p>
+        <p className="sub first">Ledger's tax estimate covers Australian individual income tax, and this household has switched it off. Everything else in Ledger works as usual.</p>
         <div className="add-actions"><button onClick={() => setTaxes(true)}>Switch the tax section on</button></div>
       </section>
     </div>
@@ -411,7 +411,7 @@ function Gate() {
  * A line at the top of the dashboard when a bank connection needs something from the household. It can be
  * put away for a week (per device), and comes back sooner if what it says changes.
  */
-function BankAttention({ a }: { a?: { again: string[]; stale: string[]; failed: string } | null }) {
+function BankAttention({ a, basiq }: { a?: { again: string[]; stale: string[]; failed: string } | null; basiq?: boolean }) {
   const [, redraw] = useState(0);
   const [checking, setChecking] = useState(false);
   if (!a) return null;
@@ -421,15 +421,15 @@ function BankAttention({ a }: { a?: { again: string[]; stale: string[]; failed: 
   return (
     <div className="bank-attention" role="status">
       <span className="grow">
-        {a.again.length > 0 && <><b>{a.again.length === 1 ? 'A bank needs you to sign in again' : `${a.again.length} banks need you to sign in again`}:</b> {list(a.again)}. Until you do, at SimpleFIN, {a.again.length === 1 ? 'its' : 'their'} figures here stay as they were. </>}
+        {a.again.length > 0 && <><b>{a.again.length === 1 ? 'A bank needs you to sign in again' : `${a.again.length} banks need you to sign in again`}:</b> {list(a.again)}. Until you do, {basiq ? 'from Settings, Bank sync, Connect a bank' : 'at SimpleFIN'}, {a.again.length === 1 ? 'its' : 'their'} figures here stay as they were. </>}
         {a.failed && <><b>The last bank update didn't go through.</b> Ledger will keep trying. </>}
         {a.stale.length > 0 && !a.again.length && <><b>No new figures in five days</b> for {list(a.stale)}. </>}
       </span>
-      {a.again.length > 0 && <a className="button-link" href="https://bridge.simplefin.org/" target="_blank" rel="noreferrer">Open SimpleFIN</a>}
+      {a.again.length > 0 && !basiq && <a className="button-link" href="https://bridge.simplefin.org/" target="_blank" rel="noreferrer">Open SimpleFIN</a>}
       <button className="link" disabled={checking} onClick={async () => {
         // Asks the bank service again now, for someone who has just signed back in over there.
         setChecking(true);
-        try { await api('/api/simplefin/sync', { method: 'POST' }); } catch { /* the notice will say if it failed */ }
+        try { await api(basiq ? '/api/basiq/sync' : '/api/simplefin/sync', { method: 'POST' }); } catch { /* the notice will say if it failed */ }
         setChecking(false); dispatchEvent(new CustomEvent('ledger-refresh'));
       }}>{checking ? 'Checking…' : 'Check again'}</button>
       <a href="#connections" onClick={jump(GO.bank)}>Details</a>
@@ -510,37 +510,6 @@ function StatementReminder({ due }: { due?: { id: number; name: string; expected
   );
 }
 
-type StubNeed = { people: { who: 'you' | 'spouse' | 'pay'; why: 'missing' | 'old' | 'yearend' | 'changed'; date: string; name?: string }[]; joint: boolean; name: string; spouseName?: string };
-function StubReminder({ r }: { r?: StubNeed | null }) {
-  const [, redraw] = useState(0);
-  if (!r || !r.people.length) return null;
-  const key = JSON.stringify(r.people.map((p) => [p.who, p.why, p.why === 'changed' ? p.date : '']));
-  try { const h = JSON.parse(localStorage.getItem('ledger-stub-remind') || 'null'); if (h && h.key === key && h.until > Date.now()) return null; } catch { /* show it */ }
-  const whose = (p: StubNeed['people'][number]) => (p.who === 'spouse' ? (r.spouseName ? `${r.spouseName}'s` : "your spouse's") : r.name ? `${r.name}'s` : 'your');
-  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-  const missing = r.people.filter((p) => p.why === 'missing'), old = r.people.filter((p) => p.why === 'old');
-  const yearend = r.people.filter((p) => p.why === 'yearend'), changed = r.people.filter((p) => p.why === 'changed');
-  const go = () => {
-    // Open the Taxes page's household section (folded on a phone) and the stub form inside it.
-    try {
-      localStorage.setItem('ledger-folds', JSON.stringify({ ...JSON.parse(localStorage.getItem('ledger-folds') || '{}'), 'tax-stubs': true }));
-      sessionStorage.setItem('ledger-stub-open', r.people[0].who === 'spouse' ? 'spouse' : 'you');
-    } catch { /* private window: the page still opens */ }
-    location.hash = '#taxes';
-  };
-  return (
-    <div className="bank-attention" role="status">
-      <span className="grow">
-        {missing.length > 0 && <><b>{missing.length === 2 ? "Your pay stubs haven't been added yet" : `${cap(whose(missing[0]))} pay stub hasn't been added yet`}.</b> Until {missing.length === 2 ? 'they are' : 'it is'}, the tax estimate can't say what you'll owe or get back. </>}
-        {old.length > 0 && <><b>{cap(old.map(whose).join(' and '))} pay stub is more than four months old.</b> A recent one keeps the tax estimate close. </>}
-        {yearend.length > 0 && <><b>Add {yearend.map(whose).join(' and ')} last pay stub of the year.</b> It carries the year's final totals, which is as close as the estimate gets before you file. </>}
-        {changed.length > 0 && <><b>{changed.map((p) => p.name).join(' and ')} {changed.length === 1 ? 'has' : 'have'} changed since the last pay stub was added.</b> A new stub brings the tax estimate up to date. </>}
-      </span>
-      <button className="button-link" onClick={go}>Add a pay stub</button>
-      <button className="link" onClick={() => { try { localStorage.setItem('ledger-stub-remind', JSON.stringify({ key, until: Date.now() + 30 * 86400000 })); } catch { /* private window */ } redraw((n) => n + 1); }}>Hide for a month</button>
-    </div>
-  );
-}
 
 /**
  * The first screen of a new family copy when Cloudflare has already confirmed who the visitor is: they
@@ -641,7 +610,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
   }, []);
   const { data: months, reload: reloadMonths } = useData<string[]>('/api/months');
   const { data: bank, reload: reloadBank } = useData('/api/simplefin');
-  const { data: stubs } = useData<{ remind?: StubNeed }>('/api/paystub');
+  const { data: auBank, reload: reloadAuBank } = useData('/api/basiq');
   const { data: stmts } = useData<{ due?: { id: number; name: string; expected: string }[] }>('/api/statements/remind');
   // Logos Claude has found for merchants; set before the pages draw so every row can use them.
   const { data: foundLogos, reload: reloadLogos } = useData<{ found: Record<string, string>; chosen: Record<string, string> }>('/api/logos/found');
@@ -746,8 +715,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
 
       <main className="main" data-page={page}>
         <DemoBanner />
-        {page === 'dashboard' && <BankAttention a={bank?.attention} />}
-        {page === 'dashboard' && <StubReminder r={stubs?.remind} />}
+        {page === 'dashboard' && (auBank?.attention ? <BankAttention a={auBank.attention} basiq /> : <BankAttention a={bank?.attention} />)}
         {page === 'dashboard' && <StatementReminder due={stmts?.due} />}
         {page === 'dashboard' && <OwedNotice />}
         {page === 'dashboard' && <UpdateNotice />}
@@ -782,7 +750,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
         ) : page === 'about' ? (
           <About />
         ) : page === 'connections' ? (
-          <Connections onChanged={() => { reloadMonths(); reloadBank(); onAuthChanged(); }} />
+          <Connections onChanged={() => { reloadMonths(); reloadBank(); reloadAuBank(); onAuthChanged(); }} />
         ) : active ? (
           <>
             {page === 'dashboard' && (INSIGHTS.includes(view as InsightView)
@@ -792,7 +760,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
             {page === 'budgets' && <Budgets month={active} />}
             {page === 'recurring' && <Recurring />}
             {page === 'debt' && <Debt />}
-            {page === 'taxes' && (taxesOn ? <Taxes /> : <TaxesOff />)}
+            {page === 'taxes' && (taxesOn ? <AuTax /> : <TaxesOff />)}
             {page === 'accounts' && <Accounts />}
             {page === 'reports' && <Reports />}
           </>

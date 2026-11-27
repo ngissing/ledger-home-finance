@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Fold, MoneyInput, NumField } from '../ui';
 import { StatementReader } from './Statements';
+import { BasiqCard } from './BasiqCard';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { api, cents, forgetLoaded, money, useData, useGig } from '../lib';
 import { choosePhoto, photoUrl, readPhotoMeta, removePhoto, savePhotoMeta, type PhotoMeta, framing } from '../photo';
@@ -2042,7 +2043,10 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
       </div>
 
       <h3 className="group-title">Banks and accounts</h3>
-      <Fold id="bank" title={<span className="sf-title"><img src={at('/logos/simplefin.png')} alt="" />SimpleFIN Sync</span>} note={s.connected ? 'Your banks are connected' : 'For your banks. Paste your setup token here'} startOpen={!s.connected}>
+      <Fold id="bank" title="Bank sync (Basiq)" note="Australian banks, through open banking" startOpen>
+        <BasiqCard onChanged={refresh} />
+      </Fold>
+      {s.connected && <Fold id="bank-us" title={<span className="sf-title"><img src={at('/logos/simplefin.png')} alt="" />SimpleFIN Sync</span>} note="For US banks">
       <section className="card">
         <div className="card-head"><h2 className="sf-title"><img src={at('/logos/simplefin.png')} alt="" />SimpleFIN Sync</h2>{s.connected && <span className="good">Connected</span>}</div>
         {!s.connected ? (
@@ -2097,7 +2101,7 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
           </div>
         )}
       </section>
-      </Fold>
+      </Fold>}
       {s.accounts.length > 0 && (
         <Fold id="accounts" title="Synced accounts" note={`${s.accounts.length} account${s.accounts.length === 1 ? '' : 's'}: set each one's type`}>
         <section className="card">

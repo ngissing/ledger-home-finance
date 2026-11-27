@@ -158,7 +158,7 @@ export function checkingEstimate() {
   const held = Math.max(bankOut, known);
   return {
     byHand, accounts, ids, posted, available, bankPending, waiting, waitingCount: w.n, fileOut, fileIn, fileCount: f.n, incoming, incomingCount: w.nIn, held: round(held), estimate: round(posted - held + incoming),
-    transfersSeen, bankOut, basis: known > bankOut + 0.005 ? 'waiting' : 'bank', syncedAt: Number(getSetting('simplefin_last_sync')) * 1000 || null,
+    transfersSeen, bankOut, basis: known > bankOut + 0.005 ? 'waiting' : 'bank', syncedAt: Math.max(Number(getSetting('simplefin_last_sync')) || 0, Number(getSetting('basiq_last_sync')) || 0) * 1000 || null,
     // The bank's own time on its figures: the oldest, if there is more than one checking account.
     bankAsOf: accounts.some((a) => a.balance_at) ? Math.min(...accounts.filter((a) => a.balance_at).map((a) => a.balance_at)) : null,
   };

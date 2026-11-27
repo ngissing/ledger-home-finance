@@ -55,7 +55,7 @@ export function copyActivity() {
     today: dayOf(now),
     passwordSet: getSetting('password_hash') !== '' || getSetting('access_login') === '1',   // claimed, by password or by Cloudflare's check alone
     setupDone: getSetting('setup_done', '1') !== '0',
-    bank: getSetting('simplefin_access') !== '',
+    bank: getSetting('simplefin_access') !== '' || getSetting('basiq_user') !== '',
     devices: db.prepare('SELECT COUNT(*) n FROM sessions WHERE expires > ?').get(now).n,
     bytes,
     build: buildId(),

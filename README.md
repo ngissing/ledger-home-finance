@@ -47,6 +47,21 @@ Every figure in these pictures is made up: it is the sample household a new copy
 Ledger began as one family's replacement for a paid budgeting app and grew from there. It is a
 personal project, shared as it is. It is not a product, and nobody is on call for it.
 
+## This fork: Australia
+
+This branch adapts Ledger for an Australian household:
+
+- **Bank sync through Basiq** (Consumer Data Right open banking) in place of SimpleFIN. Settings, Banks and
+  accounts, "Bank sync (Basiq)": paste an API key from the Basiq dashboard and an email, agree on Basiq's
+  consent page, then press Sync now. Code in `ledger/server/basiq.js`. Point it elsewhere with
+  `BASIQ_API_URL` / `BASIQ_CONSENT_URL` (for testing).
+- **Australian tax estimate** on the Taxes page: financial year July to June, resident rates, low income tax
+  offset, Medicare levy and surcharge, HELP repayments, franking credits, PAYG withheld, ABN side income,
+  70c-an-hour work from home, and ticking bank purchases as work deductions. Code in `ledger/server/autax.js`.
+  Thresholds marked CHECK in that file need confirming on ato.gov.au each July. An estimate, not tax advice.
+- **AUD and Australian merchants** (Woolworths, Coles, Ampol, Telstra, Bunnings, Myki, Opal and more) for the
+  automatic categories. The currency switches to AUD on connecting Basiq.
+
 ## What it does
 
 - **Dashboard**: what is left before payday, what is in checking now, spending against budget.

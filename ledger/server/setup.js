@@ -9,7 +9,9 @@
 import { setStart } from './tap.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { db, iso, getSetting, setSetting } from './db.js';
-import { connected } from './simplefin.js';
+import { connected as sfConnected } from './simplefin.js';
+import { connected as basiqConnected } from './basiq.js';
+const connected = () => sfConnected() || basiqConnected();
 import { usualDeposit } from './cashflow.js';
 import { apiKey, model, readableError } from './recap.js';
 import { noteUsage, aiSource, privateCats, homeState } from './ai.js';

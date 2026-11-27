@@ -49,8 +49,8 @@ const sideWork = () => /self|freelanc|tutor|contract|gig|side|driv|uber|lyft|doo
 // In the order they are first offered: getting the basics in, then what the household's own answers point
 // to, then the extras. `when` must be cheap: it runs for every entry each time a new one is chosen.
 const FEATURES = [
-  { id: 'bank', title: 'Connect your bank', text: 'Let your purchases arrive by themselves. It takes a setup token from SimpleFIN, a separate service that costs about $15 a year.',
-    go: { page: 'connections', fold: 'bank', at: '[data-go="bank-token"]' }, when: () => !getSetting('simplefin_access') && !demoMode() },
+  { id: 'bank', title: 'Connect your bank', text: 'Let your purchases arrive by themselves, through Basiq (Australian open banking). You sign in to your bank on Basiq\'s page, never here.',
+    go: { page: 'connections', fold: 'bank', at: '[data-go="bank-token"]' }, when: () => !getSetting('simplefin_access') && !getSetting('basiq_user') && !demoMode() },
   { id: 'paydays', title: 'Tell Ledger when you are paid', text: 'With your paydays in, the dashboard shows what is left before the next one and walks your checking balance forward through every bill.',
     go: { page: 'connections', fold: 'paydays' }, when: () => count('SELECT COUNT(*) n FROM pay_schedules') === 0 },
   { id: 'budgets', title: 'Set your budgets', text: 'Give each kind of spending a monthly amount and Ledger shows how much of it is used. "Suggest budgets for me" can do the first pass.',

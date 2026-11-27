@@ -14,6 +14,8 @@ import { estimateTax, TAX_YEAR } from './tax.js';
 import { stateChosen, stateList, stateOf, STATES } from './states.js';
 import { installAuth, passwordSet, claimed } from './auth.js';
 import * as simplefin from './simplefin.js';
+import * as basiq from './basiq.js';
+import { installAuTax } from './autax.js';
 import * as importer from './importer.js';
 import { cleanPayLink, getRecurrings, installRecurring, nextDue, inMonth } from './recurring.js';
 import { installUndo, keepForUndo } from './undo.js';
@@ -1290,6 +1292,32 @@ app.post('/api/simplefin/disconnect', (_req, res) => {
   simplefin.disconnect();
   res.json({ ok: true });
 });
+// ---- Basiq (Australian banks, server/basiq.js) --------------------------------
+app.get('/api/basiq', (_req, res) => res.json({ ...basiq.status(), passwordSet: passwordSet(), locked: claimed(), networkOpen: openToNetwork(), demo: demoMode() || undefined }));
+app.post('/api/basiq/setup', async (req, res) => {
+  if (demoMode()) return res.status(400).json({ error: 'Bank connections are switched off in the demo.' });
+  if (!claimed() && openToNetwork()) return res.status(400).json({ error: 'Set a password first, since other devices on your network can open this app.' });
+  try {
+    await basiq.setup(req.body?.key, req.body?.email);
+    res.json({ ok: true, link: await basiq.consentLink() });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/basiq/link', async (req, res) => {
+  try { res.json({ link: await basiq.consentLink(req.body?.action) }); } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/basiq/sync', async (_req, res) => {
+  try {
+    const result = await basiq.sync({ force: true });
+    setSetting('basiq_last_error', '');
+    res.json({ ok: true, result });
+  } catch (e) {
+    setSetting('basiq_last_error', e.message);
+    res.status(400).json({ error: e.message });
+  }
+});
+app.post('/api/basiq/disconnect', (_req, res) => { basiq.disconnect(); res.json({ ok: true }); });
+installAuTax(app);
+
 // ---- File import ------------------------------------------------------------
 
 app.get('/api/import/accounts', (_req, res) => {
@@ -1359,6 +1387,7 @@ if (process.env.NODE_ENV === 'production') {
 
 simplefin.upgradeCategories();
 startAutoSync();
+basiq.startAutoSync();
 const server = app.listen(PORT, HOST, () => console.log(`Ledger is running at http://localhost:${PORT}`));
 
 // Asked to stop (a deploy, a Home Assistant backup or update): finish up and leave cleanly. Node running as

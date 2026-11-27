@@ -106,22 +106,22 @@ function guessType(name, balance, institution = '') {
 
 // Checked in order, so more specific names come first (fuel before groceries).
 const KEYWORDS = [
-  ['Transfer', /transfer|xfer |payment thank you|autopay|automatic payment|online payment|epayment|e-payment|credit card|store card|card payment|zelle|ach pmt|^payment$/],
-  ['Income', /payroll|direct dep|salary|dir dep/],
-  ['Fees and interest', /interest charge|late fee|service fee|overdraft|annual fee|finance charge/],
-  ['Housing', /mortgage|\brent\b|hoa\b/],
+  ['Transfer', /osko|payid|bpay|internal transfer|tfr |trans to|trans from|transfer|xfer |payment thank you|autopay|automatic payment|online payment|epayment|e-payment|credit card|store card|card payment|zelle|ach pmt|^payment$/],
+  ['Income', /salary|wages|pay (?:dept|education)|centrelink|ato refund|payroll|direct dep|salary|dir dep/],
+  ['Fees and interest', /account fee|monthly fee|intl txn fee|international transaction fee|interest charge|late fee|service fee|overdraft|annual fee|finance charge/],
+  ['Housing', /strata|council rates|realestate|ray white|mortgage|\brent\b|hoa\b/],
   ['Loan payments', /capital one auto|aidvantage|nelnet|navient|mohela|student loan|loan payment|auto loan/],
-  ['Gas and car', /fuel|gasoline|love'?s (?:travel|country|outs|#)|huck'?s|ntta|parkmobile|shell|exxon|chevron|casey|kum & go|murphy|uber|lyft|gas station|parking|valero|phillips 66|buc-ee|circle ?k|car ?wash|oil shop|autozone|o'reilly/],
-  ['Groceries', /kroger|walmart|wal[- ]mart|huel|aldi|whole foods|trader joe|safeway|costco|sam's club|sams club|harps|grocer|food lion|publix/],
-  ['Subscriptions', /malwarebytes|netflix|spotify|hulu|disney\+|disney plus|apple\.com\/bill|^apple$|apple services|youtube|icloud|prime video|max\.com|paramount|anthropic|openai|runway|oculus|adobe|microsoft|google/],
-  ['Dining out', /krispy kreme|restaurant|cafe|coffee|koffee|starbucks|mcdonald|chick-fil|doordash|grubhub|uber eats|pizza|taco|sonic|chipotle|wendy|burger|grill|diner|bakery|donut|dunkin|whataburger|papa john|wingstop|hardee|freddy|dairy queen|panda express|olive garden|roadhouse|mcalister|arby|sushi|hibachi|smoothie|deli\b|chicken|catfish|7 brew|bundt|hacienda|tequila|lounge|bbq|wing|subway|kfc|popeyes|ihop|waffle/],
-  ['Bills and utilities', /electric|energy|water|internet|at&t|verizon|t-mobile|cox|xfinity|entergy|swepco|utility|utilities|terminix|trash|municipal|waste/],
-  ['Insurance', /insurance|geico|state farm|progressive|allstate/],
-  ['Health', /pharm|\bphar\b|cvs|walgreens|clinic|dental|medical|hospital|doctor|pediatric|urgent care|vision/],
-  ['Pets', /petsmart|petco|veterinar|\bvet\b|chewy/],
-  ['Travel', /airline|delta air|united air|american air|southwest|hotel|airbnb|marriott|hilton/],
-  ['Entertainment', /cinema|theatre|theater|amc|ticketmaster|seatgeek|steam|playstation|xbox|nintendo|roblox/],
-  ['Shopping', /nike|under ?armou?r|(?:^|[^a-z])ua(?:[^a-z]|$)|amazon|target|best buy|ikea|apple store|ebay|etsy|home depot|lowe's|lowes|ulta|maurices|kohl|tj maxx|hobby lobby|five below|dollar general|dollar tree|kirkland|rack room|j crew|academy sports|harbor freight|bath & body|aliexpress|old navy|ross|marshalls/],
+  ['Gas and car', /coles express|ampol|caltex|bp |\bbp$|7-eleven|united petroleum|metro petroleum|liberty oil|myki|opal|go card|translink|ptv|citylink|eastlink|linkt|e-toll|vicroads|service nsw|repco|supercheap|bridgestone|fuel|gasoline|love'?s (?:travel|country|outs|#)|huck'?s|ntta|parkmobile|shell|exxon|chevron|casey|kum & go|murphy|uber|lyft|gas station|parking|valero|phillips 66|buc-ee|circle ?k|car ?wash|oil shop|autozone|o'reilly/],
+  ['Groceries', /woolworths|coles|iga\b|foodworks|harris farm|drakes|spudshed|kroger|walmart|wal[- ]mart|huel|aldi|whole foods|trader joe|safeway|costco|sam's club|sams club|harps|grocer|food lion|publix/],
+  ['Subscriptions', /stan\.com|\bstan\b|binge|kayo|foxtel|optus sport|malwarebytes|netflix|spotify|hulu|disney\+|disney plus|apple\.com\/bill|^apple$|apple services|youtube|icloud|prime video|max\.com|paramount|anthropic|openai|runway|oculus|adobe|microsoft|google/],
+  ['Dining out', /hungry jack|guzman|grill'd|nando|oporto|red rooster|menulog|zambrero|boost juice|gloria jean|krispy kreme|restaurant|cafe|coffee|koffee|starbucks|mcdonald|chick-fil|doordash|grubhub|uber eats|pizza|taco|sonic|chipotle|wendy|burger|grill|diner|bakery|donut|dunkin|whataburger|papa john|wingstop|hardee|freddy|dairy queen|panda express|olive garden|roadhouse|mcalister|arby|sushi|hibachi|smoothie|deli\b|chicken|catfish|7 brew|bundt|hacienda|tequila|lounge|bbq|wing|subway|kfc|popeyes|ihop|waffle/],
+  ['Bills and utilities', /\bagl\b|origin energy|energyaustralia|red energy|alinta|powershop|telstra|optus|vodafone|tpg|aussie broadband|iinet|belong|amaysim|yarra valley water|sydney water|south east water|electric|energy|water|internet|at&t|verizon|t-mobile|cox|xfinity|entergy|swepco|utility|utilities|terminix|trash|municipal|waste/],
+  ['Insurance', /nrma|racv|\braa\b|racq|budget direct|aami|suncorp|allianz|medibank|bupa|\bhcf\b|\bnib\b|ahm|hbf|insurance|geico|state farm|progressive|allstate/],
+  ['Health', /chemist warehouse|priceline|terry white|amcal|medicare|bulk bill|physio|pharm|\bphar\b|cvs|walgreens|clinic|dental|medical|hospital|doctor|pediatric|urgent care|vision/],
+  ['Pets', /petbarn|pet stock|petstock|petsmart|petco|veterinar|\bvet\b|chewy/],
+  ['Travel', /qantas|virgin australia|jetstar|rex airlines|airline|delta air|united air|american air|southwest|hotel|airbnb|marriott|hilton/],
+  ['Entertainment', /hoyts|event cinemas|village cinemas|ticketek|cinema|theatre|theater|amc|ticketmaster|seatgeek|steam|playstation|xbox|nintendo|roblox/],
+  ['Shopping', /bunnings|kmart|big w|myer|david jones|jb hi-fi|jb hifi|harvey norman|officeworks|the good guys|rebel sport|anaconda|spotlight|catch\.com|uniqlo|cotton on|nike|under ?armou?r|(?:^|[^a-z])ua(?:[^a-z]|$)|amazon|target|best buy|ikea|apple store|ebay|etsy|home depot|lowe's|lowes|ulta|maurices|kohl|tj maxx|hobby lobby|five below|dollar general|dollar tree|kirkland|rack room|j crew|academy sports|harbor freight|bath & body|aliexpress|old navy|ross|marshalls/],
 ];
 
 export function makeCategorizer() {
@@ -163,29 +163,14 @@ export function removeSampleData() {
   setSetting('sample_removed', '1');
 }
 
-export async function sync() {
-  if (!connected()) throw new Error('Connect SimpleFIN first.');
-  const now = Math.floor(Date.now() / 1000);
-  const last = Number(getSetting('simplefin_last_sync')) || 0;
-  // After the first sync, re-read the last week as well: banks post late.
-  const windows = [];
-  if (!last) for (let i = FIRST_SYNC_WINDOWS; i > 0; i--) windows.push([now - i * WINDOW_DAYS * DAY, now - (i - 1) * WINDOW_DAYS * DAY + DAY]);
-  else windows.push([Math.max(last - 7 * DAY, now - WINDOW_DAYS * DAY), now + DAY]);
-
-  const messages = new Set();
-  const seenAccounts = new Map();
-  const txs = [];
-  for (const [start, end] of windows) {
-    const data = await fetchAccounts(start, end);
-    for (const e of data.errlist || []) messages.add(cleanName(e.msg));
-    for (const e of data.errors || []) messages.add(cleanName(e));
-    const conns = Object.fromEntries((data.connections || []).map((c) => [c.conn_id, c.name]));
-    for (const a of data.accounts || []) {
-      seenAccounts.set(a.id, { ...a, institution: conns[a.conn_id] || a.conn_name || a.org?.name || 'Bank' });
-      for (const t of a.transactions || []) txs.push({ ...t, account: a.id });
-    }
-  }
-
+/**
+ * Writes one read of the bank feed into the database. Shared by every bank connection (SimpleFIN here,
+ * Basiq in server/basiq.js), which each turn their own replies into this shape first:
+ *   seenAccounts: Map of bank account id -> { id, name, institution, balance, 'available-balance',
+ *                 'balance-date' (seconds), holdings?, type? (one of Ledger's account types, if known) }
+ *   txs: [{ id, account (bank account id), amount, posted, transacted_at (seconds), pending, payee, description }]
+ */
+export function ingest(seenAccounts, txs, now = Math.floor(Date.now() / 1000)) {
   let added = 0, updated = 0, newAccounts = 0, matched = 0;
   db.exec('BEGIN');
   try {
@@ -196,7 +181,7 @@ export async function sync() {
       const balance = Number(a.balance) || 0;
       let row = findAcc.get(a.id);
       if (!row) {
-        const type = guessType(a.name, balance, a.institution);
+        const type = a.type || guessType(a.name, balance, a.institution);
         db.prepare('INSERT INTO accounts (name, institution, type, balance, sfin_id) VALUES (?,?,?,?,?)').run(cleanName(a.name), cleanName(a.institution), type, balance, a.id);
         row = findAcc.get(a.id);
         newAccounts++;
@@ -319,6 +304,33 @@ export async function sync() {
   // New payments take their friendly bill names and loan names.
   applyNames();
   nameLoanPayments();
+  return { added, updated, matched, newAccounts };
+}
+
+export async function sync() {
+  if (!connected()) throw new Error('Connect SimpleFIN first.');
+  const now = Math.floor(Date.now() / 1000);
+  const last = Number(getSetting('simplefin_last_sync')) || 0;
+  // After the first sync, re-read the last week as well: banks post late.
+  const windows = [];
+  if (!last) for (let i = FIRST_SYNC_WINDOWS; i > 0; i--) windows.push([now - i * WINDOW_DAYS * DAY, now - (i - 1) * WINDOW_DAYS * DAY + DAY]);
+  else windows.push([Math.max(last - 7 * DAY, now - WINDOW_DAYS * DAY), now + DAY]);
+
+  const messages = new Set();
+  const seenAccounts = new Map();
+  const txs = [];
+  for (const [start, end] of windows) {
+    const data = await fetchAccounts(start, end);
+    for (const e of data.errlist || []) messages.add(cleanName(e.msg));
+    for (const e of data.errors || []) messages.add(cleanName(e));
+    const conns = Object.fromEntries((data.connections || []).map((c) => [c.conn_id, c.name]));
+    for (const a of data.accounts || []) {
+      seenAccounts.set(a.id, { ...a, institution: conns[a.conn_id] || a.conn_name || a.org?.name || 'Bank' });
+      for (const t of a.transactions || []) txs.push({ ...t, account: a.id });
+    }
+  }
+
+  const { added, updated, matched, newAccounts } = ingest(seenAccounts, txs, now);
 
   const result = { at: Date.now(), added, updated, matched, accounts: seenAccounts.size, newAccounts, messages: [...messages] };
   setSetting('simplefin_last_sync', now);
