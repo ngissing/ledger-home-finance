@@ -7,7 +7,7 @@ import { api, lastLoaded, monthLong, noteLoaded, useData, handoff, monthShort, b
 import { IconDialog, LogoDialog, UndoToast, reducedMotion } from './ui';
 import { setFoundLogos } from './logos';
 import Dashboard from './pages/Dashboard';
-import Cfo, { CfoSeal } from './pages/Cfo';
+import Cfo from './pages/Cfo';
 import Insight, { INSIGHTS, type InsightView } from './pages/Insight';
 import Transactions from './pages/Transactions';
 import Budgets from './pages/Budgets';
@@ -67,7 +67,7 @@ function NavIcon({ id }: { id: PageId }) {
       <path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />
     </g>,
     // The CFO's seal, in outline.
-    cfo: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /></>,
+    cfo: <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5zM8.5 10h.01M12 10h.01M15.5 10h.01" />,
     // An "i" in a circle.
     about: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.6v.2" /></>,
     // Three lines, written top to bottom.
@@ -140,7 +140,7 @@ function PhoneMenu({ tabs, page }: { tabs: { id: PageId; short: string }[]; page
               {p.id === 'about' && unseen > 0 && <i className="news-dot" role="img" aria-label="Something new" />}
             </a>
           ))}
-          <a href="#cfo" className="pmenu-mid" aria-label="Ask your CFO, your Claude Financial Officer" onClick={(e) => { e.preventDefault(); setOpen(false); dispatchEvent(new Event('ledger-cfo')); }}><span className="pmenu-ask">Ask your</span><CfoSeal size={92} /></a>
+          <a href="#cfo" className="pmenu-mid pmenu-plain" aria-label="Ask your CFO, your Claude Financial Officer" onClick={(e) => { e.preventDefault(); setOpen(false); dispatchEvent(new Event('ledger-cfo')); }}><span className="pmenu-ask">Ask your CFO</span></a>
         </nav>
       )}
       <button className={`pmenu-btn ${open ? 'open' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Close the menu' : `Menu. You are on ${here?.short || page}`}>
@@ -696,7 +696,6 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
   return (
     <div className="shell">
       <nav className="sidebar" aria-label="Sections">
-        <div className="brand with-logo"><Logo loop /></div>
         {PAGES.filter((p) => p.id !== 'cfo' && (taxesOn || p.id !== 'taxes')).map((p) => (
           <a key={p.id} href={`#${p.id}`} className={`nav ${page === p.id ? 'on' : ''}`} aria-current={page === p.id ? 'page' : undefined}>
             <NavIcon id={p.id} />
@@ -704,10 +703,10 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
             {p.id === 'about' && news > 0 && <span className="news-dot" role="img" aria-label="Something new" />}
           </a>
         ))}
-        <a href="#cfo" className={`cfo-button ${cfo ? 'on' : ''}`} aria-expanded={cfo} aria-label="Ask your CFO, your Claude Financial Officer"
+        <a href="#cfo" className={`nav nav-cfo ${cfo ? 'on' : ''}`} aria-expanded={cfo} aria-label="Ask your CFO, your Claude Financial Officer"
           onClick={(e) => { e.preventDefault(); if (cfo) setCfo(false); else dispatchEvent(new Event('ledger-cfo')); }}>
-          <span>Ask your</span>
-          <CfoSeal size={84} />
+          <NavIcon id="cfo" />
+          Ask your CFO
         </a>
         {!narrow && <WeekTip />}
         {bank?.sampleData && <div className="sample-note">{bank?.demo ? 'A demo with made-up figures.' : <>Sample data. <a href="#connections" onClick={jump(GO.bank)}>Connect your bank</a> to see your own.</>}</div>}
@@ -720,7 +719,7 @@ function Shell({ onAuthChanged }: { onAuthChanged: () => void }) {
         {page === 'dashboard' && <OwedNotice />}
         {page === 'dashboard' && <UpdateNotice />}
         {page === 'dashboard' && <SignInTip />}
-        {page === 'dashboard' && <NewsNotice mark={<Logo />} />}
+        {page === 'dashboard' && <NewsNotice />}
         <header className="topbar">
           {/* The page's own icon sits large and faint behind the start of the title, and the
               title's letters dissolve in from left to right each time the page changes. */}

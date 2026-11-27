@@ -2,6 +2,7 @@ import { at } from './base';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import '@fontsource-variable/inter';
 import './styles.css';
 import { applyLook, readLook } from './appearance';
 import { busyFor } from './lib';
@@ -30,10 +31,10 @@ document.body.prepend(backdrop);
 // ('none', plain Onyx, on a family copy; the holiday scenes on the owner's). The very first visit
 // doesn't know it yet, so it starts plain and the answer arrives a moment later.
 const chosen = read('ledger-backdrop', ''), known = read('ledger-look-default', '');
-applyLook(chosen || known ? readLook() : { ...readLook(), backdrop: 'none' });
+applyLook(chosen || known ? readLook() : { ...readLook(), backdrop: 'glass' });
 if (!chosen) {
   fetch('/api/auth/status').then((r) => r.json()).then((s) => {
-    if (!['none', 'auto'].includes(s?.look)) return;
+    if (!['none', 'auto', 'glass'].includes(s?.look)) return;
     try { localStorage.setItem('ledger-look-default', s.look); } catch { /* private window */ }
     if (s.look !== known || !known) applyLook();
   }).catch(() => { if (!known) applyLook(); });

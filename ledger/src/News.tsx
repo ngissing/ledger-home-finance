@@ -59,7 +59,7 @@ export function NewsNotice({ mark }: { mark?: ReactNode }) {
   return (
     <div className="bank-attention news-notice" role="status">
       <span className="grow">
-        <b className="news-lead">New in {mark || 'Ledger'}:</b>{' '}
+        <b className="news-lead">What's new:</b>{' '}
         {shown.map(([title, text, more], i) => (
           <span key={title}>
             {i > 0 && (i === shown.length - 1 && news.length <= 3 ? ' and ' : ', ')}

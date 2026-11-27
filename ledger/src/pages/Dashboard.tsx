@@ -413,7 +413,7 @@ export default function Dashboard({ month }: { month: string }) {
             </div>
           </div>
           <div className="legend">
-            <span><i style={{ background: 'var(--accent)' }} />Spending</span>
+            <span><i style={{ background: 'var(--series1)' }} />Spending</span>
             <span><i className="dash" />Budget pace</span>
           </div>
         </div>
@@ -423,8 +423,8 @@ export default function Dashboard({ month }: { month: string }) {
             <ComposedChart data={s.daily} margin={{ top: 10, right: 8, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="paceFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.38} />
-                  <stop offset="100%" stopColor="var(--accent)" stopOpacity={0.02} />
+                  <stop offset="0%" stopColor="var(--series1)" stopOpacity={0.22} />
+                  <stop offset="100%" stopColor="var(--series1)" stopOpacity={0} />
                 </linearGradient>
               </defs>
               <CartesianGrid vertical={false} stroke="var(--grid)" />
@@ -432,8 +432,8 @@ export default function Dashboard({ month }: { month: string }) {
               <YAxis width={44} tickLine={false} axisLine={false} tick={{ fill: 'var(--ink3)', fontSize: 12 }} tickFormatter={compact} tickCount={4} />
               <Tooltip content={<Tip title={(d: number) => (s.daily[d - 1]?.date ? dayShort(s.daily[d - 1].date) : `${monthShort(month)} ${d}`)} />} cursor={{ stroke: 'var(--axis)' }} />
               <Line name="Budget pace" dataKey="pace" stroke="var(--ink3)" strokeWidth={2} strokeDasharray="5 5" dot={false} activeDot={false} isAnimationActive={animate} animationDuration={700} />
-              <Area name="Spent" dataKey="spent" stroke="var(--accent)" strokeWidth={2.5} fill="url(#paceFill)" fillOpacity={1} dot={false} activeDot={{ r: 4, stroke: 'var(--panel)', strokeWidth: 2 }} isAnimationActive={animate} animationDuration={900} animationEasing="ease-out" />
-              {s.isCurrent && today && <ReferenceDot x={today.day} y={today.spent} r={5} fill="var(--accent)" stroke="var(--panel)" strokeWidth={2} />}
+              <Area name="Spent" dataKey="spent" stroke="var(--series1)" strokeWidth={2} fill="url(#paceFill)" fillOpacity={1} dot={false} activeDot={{ r: 4, stroke: 'var(--panel)', strokeWidth: 2 }} isAnimationActive={animate} animationDuration={900} animationEasing="ease-out" />
+              {s.isCurrent && today && <ReferenceDot x={today.day} y={today.spent} r={5} fill="var(--series1)" stroke="var(--panel)" strokeWidth={2} />}
             </ComposedChart>
           </ResponsiveContainer>
           </div>
@@ -445,7 +445,7 @@ export default function Dashboard({ month }: { month: string }) {
           <div className="card-head">
             <h2>Cash flow</h2>
             <div className="legend">
-              <span><i style={{ background: 'var(--accent)' }} />Income</span>
+              <span><i style={{ background: 'var(--series1)' }} />Income</span>
               <span><i style={{ background: 'var(--series2)' }} />Spending</span>
             </div>
           </div>
@@ -460,8 +460,8 @@ export default function Dashboard({ month }: { month: string }) {
                 <XAxis dataKey="month" tickLine={false} axisLine={{ stroke: 'var(--axis)' }} tick={{ fill: 'var(--ink3)', fontSize: 12 }} tickFormatter={monthShort} />
                 <YAxis width={44} tickLine={false} axisLine={false} tick={{ fill: 'var(--ink3)', fontSize: 12 }} tickFormatter={compact} tickCount={4} />
                 <Tooltip content={<Tip title={periodLong} />} cursor={{ fill: 'var(--hover)' }} />
-                <Bar name="Income" dataKey="income" fill="url(#barIn)" radius={[4, 4, 0, 0]} maxBarSize={16} isAnimationActive={animate} animationDuration={700} />
-                <Bar name="Spending" dataKey="spending" fill="url(#barOut)" radius={[4, 4, 0, 0]} maxBarSize={16} isAnimationActive={animate} animationDuration={700} animationBegin={150} />
+                <Bar name="Income" dataKey="income" fill="var(--series1)" radius={[4, 4, 0, 0]} maxBarSize={16} isAnimationActive={animate} animationDuration={700} />
+                <Bar name="Spending" dataKey="spending" fill="var(--series2)" radius={[4, 4, 0, 0]} maxBarSize={16} isAnimationActive={animate} animationDuration={700} animationBegin={150} />
               </BarChart>
             </ResponsiveContainer>
           </div>

@@ -20,7 +20,7 @@ export type Look = {
   font: string;
 };
 
-export const DEFAULT_LOOK: Look = { backdrop: 'auto', colors: ['#1b2450', '#6a4fd8'], angle: 160, scheme: 'auto', ink: '', accent: '', font: 'system' };
+export const DEFAULT_LOOK: Look = { backdrop: 'glass', colors: ['#1b2450', '#6a4fd8'], angle: 160, scheme: 'auto', ink: '', accent: '', font: 'system' };
 // What "Back to the standard look" in Settings returns to on every copy: plain Onyx, with the usual colours and
 // typeface (The owner, 2026-11-18: "it's the cleanest look available"). Where a device starts before anyone chooses
 // is a separate thing (`ledger-look-default`: Onyx on a family copy, the holiday scenes on his own).
@@ -28,6 +28,7 @@ export const STANDARD_LOOK: Look = { ...DEFAULT_LOOK, backdrop: 'none' };
 
 /** The still colourways in public/seasonal-backdrop.js, with the colours shown on their buttons. Keep the ids in step with that file. */
 export const COLORWAYS: { id: string; label: string; light: string[]; dark: string[] }[] = [
+  { id: 'glass', label: 'Glass', light: ['#e8edf7', '#c4b2f4'], dark: ['#0c1018', '#2f6fde'] },
   { id: 'midnight', label: 'Midnight', light: ['#eef2fb', '#c2cfee'], dark: ['#0f1730', '#3a5fd0'] },
   { id: 'aurora', label: 'Aurora', light: ['#d3f0e8', '#dcd9f5'], dark: ['#0d2a2a', '#7a5fe0'] },
   { id: 'sunset', label: 'Sunset', light: ['#ffd9c2', '#f4c6dc'], dark: ['#3a1730', '#f0784a'] },
@@ -41,7 +42,7 @@ export const COLORWAYS: { id: string; label: string; light: string[]; dark: stri
 ];
 
 export const FONTS: { id: string; label: string; stack: string }[] = [
-  { id: 'system', label: 'Standard', stack: '' },
+  { id: 'system', label: 'Inter (standard)', stack: '' },
   { id: 'rounded', label: 'Rounded', stack: "ui-rounded, 'SF Pro Rounded', 'Arial Rounded MT Bold', 'Nunito', system-ui, sans-serif" },
   { id: 'humanist', label: 'Avenir', stack: "'Avenir Next', Avenir, 'Segoe UI', 'Gill Sans', system-ui, sans-serif" },
   { id: 'serif', label: 'Serif', stack: "ui-serif, 'New York', 'Iowan Old Style', Georgia, serif" },
@@ -64,7 +65,7 @@ export function readLook(): Look {
   const hex = (k: string) => { const v = get(k) || ''; return HEX.test(v) ? v : ''; };
   return {
     // Your choice on this device; else this copy's starting look (kept from the server by src/main.tsx); else the holiday scenes.
-    backdrop: get('ledger-backdrop') || get('ledger-look-default') || 'auto',
+    backdrop: get('ledger-backdrop') || get('ledger-look-default') || DEFAULT_LOOK.backdrop,
     colors,
     angle: Number(get('ledger-custom-angle')) || 160,
     // Unless light or dark was chosen here, it follows the device (The owner, 2026-11-19: keep it on the phone's preference).

@@ -104,6 +104,7 @@ export const THEMES = {
     bits: [{ kind: 'glow', n: 30, colors: ['#ffe27a', '#d8f08a'], size: [2, 4.5], speed: [4, 12] }],
   },
   // Still colourways: a quiet blend of colours, with nothing moving and no characters.
+  glass: { label: 'Glass', accent: '#2f6fde', flat: true, light: ['#eef1f8', '#e8edf7', '#f1eef8'], dark: ['#080a10', '#0c1018', '#100e18'], blobs: ['#8fb3f7', '#c4b2f4', '#9ad9d0'], bits: [] },
   midnight: { label: 'Midnight', accent: '#5b8def', flat: true, light: ['#eef2fb', '#d9e3f7', '#c2cfee'], dark: ['#070a14', '#0f1730', '#1b2450'], blobs: ['#3a5fd0', '#6a4fd8', '#1a2a60'], bits: [] },
   aurora: { label: 'Aurora', accent: '#2fbfa5', flat: true, light: ['#eefaf6', '#d3f0e8', '#dcd9f5'], dark: ['#06120f', '#0d2a2a', '#2a1f4a'], blobs: ['#2fbfa5', '#7a5fe0', '#1f6a8a'], bits: [] },
   sunset: { label: 'Sunset', accent: '#f0784a', flat: true, light: ['#fff3ea', '#ffd9c2', '#f4c6dc'], dark: ['#160a12', '#3a1730', '#5a2a1a'], blobs: ['#f0784a', '#c8408a', '#f2b84e'], bits: [] },

@@ -153,7 +153,7 @@ export function installAuth(app) {
       // setting `start_look` says 'auto', which is set on the owner's own copy and nowhere else.
       currency: currency(),
       budgetDay: startDay(),   // the day a budget month starts (server/period.js); 1 unless changed
-      look: !process.env.LEDGER_SETUP_CODE && getSetting('start_look') === 'auto' ? 'auto' : 'none',
+      look: getSetting('start_look') === 'auto' ? 'auto' : getSetting('start_look') === 'none' ? 'none' : 'glass',
       // A family copy's sign-in screen offers "Forgot your password?" (a reset code from whoever runs the copies).
       canReset: setupCode() !== '' && claimed(),
       // Whether "Email me a reset code" can work here (the copy knows how to reach the request service).
