@@ -1321,7 +1321,9 @@ installAuTax(app);
 // ---- File import ------------------------------------------------------------
 
 app.get('/api/import/accounts', (_req, res) => {
-  res.json(db.prepare("SELECT id, name, institution, type, balance FROM accounts WHERE type NOT IN ('cash', 'insurance', 'property') ORDER BY name").all());
+  // The sample household's accounts go when the first file comes in, so they aren't offered as a place to put it.
+  const sample = getSetting('sample_removed') !== '1' ? ' AND NOT (sfin_id IS NULL AND manual = 0)' : '';
+  res.json(db.prepare(`SELECT id, name, institution, type, balance FROM accounts WHERE type NOT IN ('cash', 'insurance', 'property')${sample} ORDER BY name`).all());
 });
 app.post('/api/import/preview', (req, res) => {
   try { res.json(importer.preview(req.body?.csv, req.body?.flip)); } catch (e) { res.status(400).json({ error: e.message }); }

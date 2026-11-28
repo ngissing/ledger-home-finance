@@ -33,27 +33,59 @@ function parseCsv(text) {
   return rows;
 }
 
-const find = (headers, patterns) => {
+const find = (headers, patterns, skip = () => false) => {
   for (const p of patterns) {
-    const i = headers.findIndex((h) => p.test(h));
+    const i = headers.findIndex((h, j) => p.test(h) && !skip(h, j));
     if (i >= 0) return i;
   }
   return -1;
 };
 
-function toDate(v) {
+// Dates. Australian banks write day first (27/11/2026), American ones month first (11/27/2026). A file is
+// read one way throughout: day first unless one of its dates can only be month first, so 03/11/2026 in an
+// Australian file is 3 November. Also read: 2026-11-27, 27 Nov 2026, 27-Nov-26, Nov 27, 2026, with or
+// without a time after it.
+const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
+const NUMERIC = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})(?:\D|$)/;
+const year4 = (y) => (y.length === 2 ? '20' + y : y);
+const iso = (y, m, d) => {
+  const mm = Number(m), dd = Number(d);
+  if (!(mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31)) return null;
+  return `${year4(String(y))}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+};
+function toDate(v, dayFirst = true) {
   const s = String(v || '').trim();
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
-  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
-  if (m) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+  if (m) return iso(m[1], m[2], m[3]);
+  m = s.match(NUMERIC);
+  if (m) return dayFirst ? iso(m[3], m[2], m[1]) : iso(m[3], m[1], m[2]);
+  m = s.match(/^(\d{1,2})[\s-]([a-z]{3,9})\.?[\s-,]+(\d{2,4})/i);   // 27 Nov 2026, 27-Nov-26
+  const mon = m && (MONTHS[m[2].slice(0, 4).toLowerCase()] ?? MONTHS[m[2].slice(0, 3).toLowerCase()]);
+  if (mon) return iso(m[3], mon, m[1]);
+  m = s.match(/^([a-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})/i);           // Nov 27, 2026
+  if (m && MONTHS[m[1].slice(0, 3).toLowerCase()]) return iso(m[3], MONTHS[m[1].slice(0, 3).toLowerCase()], m[2]);
   return null;
 }
+/** Whether a file's numeric dates are day first: yes unless one of them can only be month first. */
+function dayFirstIn(cells) {
+  let dayFirst = null;
+  for (const c of cells) {
+    const m = String(c || '').trim().match(NUMERIC);
+    if (!m) continue;
+    if (Number(m[1]) > 12) return true;
+    if (Number(m[2]) > 12) dayFirst = false;
+  }
+  return dayFirst ?? true;
+}
+// Amounts: $1,234.56, -12.40, +2450.12, (12.40), 12.40 DR, 12.40 CR, with a real minus sign or a hyphen.
 const toNumber = (v) => {
-  const s = String(v ?? '').trim();
+  let s = String(v ?? '').trim().replace(/−/g, '-');
   if (!s) return null;
-  const n = Number(s.replace(/[$,\s]/g, '').replace(/^\((.*)\)$/, '-$1'));
-  return Number.isFinite(n) ? n : null;
+  let sign = 1;
+  const dc = s.match(/\s*(CR|DR)$/i);
+  if (dc) { sign = dc[1].toUpperCase() === 'DR' ? -1 : 1; s = s.slice(0, dc.index); }
+  const n = Number(s.replace(/[$,\s]|AUD/gi, '').replace(/^\((.*)\)$/, '-$1'));
+  return Number.isFinite(n) ? n * sign : null;
 };
 
 // A bank's export can list charges that are still pending ("Pending: CKCD AUTH 11/16 WHATABURGER 14").
@@ -80,34 +112,65 @@ function pendingDetails(merchant, date) {
   return { name, date: date > today ? today : date };
 }
 
-/** Read a CSV into rows of { date, merchant, amount } where spending is negative. */
+/**
+ * The columns of a file with no header row, as CommBank and ANZ export them: date, amount, description and,
+ * for CommBank, the balance after it. Found by what the cells hold: the date column, the numeric columns
+ * (the first is the amount, a second the balance), and the longest text column as the description.
+ */
+function guessColumns(rows) {
+  const sample = rows.slice(0, 40), width = Math.max(...sample.map((r) => r.length));
+  const share = (i, test) => { const vals = sample.map((r) => String(r[i] ?? '').trim()).filter(Boolean); return vals.length ? vals.filter(test).length / vals.length : 0; };
+  const cols = [...Array(width).keys()];
+  const date = cols.find((i) => share(i, (v) => toDate(v) != null) > 0.8) ?? -1;
+  const numeric = cols.filter((i) => i !== date && share(i, (v) => toNumber(v) != null) > 0.8);
+  const text = cols.filter((i) => i !== date && !numeric.includes(i))
+    .sort((a, b) => sample.reduce((t, r) => t + String(r[b] ?? '').length, 0) - sample.reduce((t, r) => t + String(r[a] ?? '').length, 0));
+  return { date, merchant: [text[0] ?? -1], amount: numeric[0] ?? -1, debit: -1, credit: -1, balance: numeric[1] ?? -1, type: -1 };
+}
+
+/** Read a CSV into rows of { date, merchant, amount, balance } where spending is negative. */
 export function readFile(text, flip) {
-  const rows = parseCsv(String(text || ''));
-  if (rows.length < 2) throw new Error("That file doesn't have any transactions in it.");
-  const headers = rows[0].map((h) => h.trim().toLowerCase());
-  const col = {
-    date: find(headers, [/^transaction date$/, /^date$/, /^posted date$/, /^posting date$/, /date/]),
-    merchant: find(headers, [/^merchant$/, /^payee$/, /^description$/, /^name$/, /description|merchant|payee|memo/]),
-    amount: find(headers, [/^amount/, /amount/]),
-    debit: find(headers, [/^debit/, /withdrawal/]),
-    credit: find(headers, [/^credit/, /deposit/]),
-    type: find(headers, [/^type$/, /transaction type/]),
-  };
-  if (col.date < 0 || col.merchant < 0 || (col.amount < 0 && col.debit < 0)) {
+  let rows = parseCsv(String(text || ''));
+  if (!rows.length) throw new Error("That file doesn't have any transactions in it.");
+  // A header row is one whose cells aren't a date: some banks (CommBank, ANZ) send none.
+  const headerless = rows[0].some((c) => toDate(c) != null);
+  let col;
+  if (headerless) col = guessColumns(rows);
+  else {
+    const headers = rows[0].map((h) => h.trim().toLowerCase());
+    rows = rows.slice(1);
+    const notCard = (h) => /credit card|debit card/.test(h);
+    col = {
+      date: find(headers, [/^transaction date$/, /^date$/, /^effective date$/, /^posted date$/, /^posting date$/, /^value date$/, /date/]),
+      // Several columns can name the other side; each row uses the first that isn't blank (NAB fills
+      // "Merchant Name" only for purchases, and "Transaction Details" always).
+      merchant: [/^merchant name$/, /^merchant$/, /^payee$/, /^description$/, /^narrative$/, /^transaction details$/, /^details$/, /^memo$/, /description|narrative|details|payee|merchant|memo|reference/]
+        .map((p) => headers.findIndex((h) => p.test(h))).filter((i, k, a) => i >= 0 && a.indexOf(i) === k),
+      amount: find(headers, [/^amount$/, /^amount/, /amount/], (h) => /debit|credit|balance|withdraw|deposit/.test(h)),
+      debit: find(headers, [/^debit/, /debit/, /withdrawal/, /money out/, /paid out/], notCard),
+      credit: find(headers, [/^credit/, /credit/, /deposit/, /money in/, /paid in/], notCard),
+      balance: find(headers, [/^balance$/, /balance/]),
+      type: find(headers, [/^type$/, /transaction type/]),
+    };
+  }
+  if (col.date < 0 || !col.merchant.length || col.merchant[0] < 0 || (col.amount < 0 && col.debit < 0 && col.credit < 0)) {
     throw new Error("Couldn't find date, description, and amount columns in that file. Export it as CSV and try again.");
   }
+  const dayFirst = dayFirstIn(rows.map((r) => r[col.date]));
   const out = [];
-  for (const r of rows.slice(1)) {
-    const date = toDate(r[col.date]);
+  for (const r of rows) {
+    const date = toDate(r[col.date], dayFirst);
     let amount = col.amount >= 0 ? toNumber(r[col.amount]) : null;
-    if (amount == null && col.debit >= 0) {
-      const debit = toNumber(r[col.debit]), credit = col.credit >= 0 ? toNumber(r[col.credit]) : null;
+    if (amount == null && (col.debit >= 0 || col.credit >= 0)) {
+      const debit = col.debit >= 0 ? toNumber(r[col.debit]) : null, credit = col.credit >= 0 ? toNumber(r[col.credit]) : null;
       if (debit) amount = -Math.abs(debit);
       else if (credit) amount = Math.abs(credit);
     }
     if (!date || amount == null || amount === 0) continue;
-    const merchant = String(r[col.merchant] || 'Unknown').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Unknown';
-    out.push({ date, merchant, amount, type: col.type >= 0 ? String(r[col.type] || '').toLowerCase() : '', pending: PENDING.test(merchant) });
+    const said = col.merchant.map((i) => String(r[i] ?? '').trim()).find(Boolean);
+    const merchant = String(said || 'Unknown').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Unknown';
+    const balance = col.balance >= 0 ? toNumber(r[col.balance]) : null;
+    out.push({ date, merchant, amount, balance, type: col.type >= 0 ? String(r[col.type] || '').toLowerCase() : '', pending: PENDING.test(merchant) });
   }
   if (!out.length) throw new Error("Couldn't read any transactions from that file.");
   // Card exports usually list purchases as positive numbers. Detect that from
@@ -119,6 +182,18 @@ export function readFile(text, flip) {
   return { rows: out, suggestFlip, flipped: useFlip };
 }
 
+/**
+ * The account's balance at the end of the file, where the file lists a balance beside each row: the row on
+ * the latest date, taking the file's own order for rows on the same day (banks list newest first or last).
+ */
+function closingBalance(rows) {
+  const withBal = rows.filter((r) => r.balance != null && !r.pending);
+  if (!withBal.length) return null;
+  const newestFirst = withBal[0].date > withBal.at(-1).date;
+  const last = withBal.reduce((best, r) => (r.date > best.date || (r.date === best.date && !newestFirst) ? r : best), newestFirst ? withBal.at(-1) : withBal[0]);
+  return { date: last.date, balance: last.balance };
+}
+
 export function preview(text, flip) {
   const { rows: all, suggestFlip, flipped } = readFile(text, flip);
   const rows = all.filter((r) => !r.pending).length ? all.filter((r) => !r.pending) : all;
@@ -128,6 +203,7 @@ export function preview(text, flip) {
     count: rows.length, from: dates[0], to: dates.at(-1), suggestFlip, flipped,
     spending: Math.round(-rows.filter((r) => r.amount < 0).reduce((a, r) => a + r.amount, 0) * 100) / 100,
     sample: rows.slice(0, 6).map(({ date, merchant, amount }) => ({ date, merchant, amount })),
+    closing: closingBalance(rows),
   };
 }
 
@@ -205,5 +281,18 @@ export function importFile(text, flip, accountId) {
     db.exec('ROLLBACK');
     throw e;
   }
-  return { added, skipped, pendingAdded, pendingKnown };
+  // A file that lists balances sets the account's balance, for an account that only gets its figures from
+  // files (never one a bank connection keeps up to date), and only if it is newer than what was there.
+  let balance = null;
+  const closing = closingBalance(rows);
+  const acc = db.prepare('SELECT sfin_id, balance_at FROM accounts WHERE id = ?').get(account.id);
+  if (closing && !acc.sfin_id) {
+    const at = Date.parse(`${closing.date}T23:59:00`);
+    if (!acc.balance_at || at >= acc.balance_at) {
+      db.prepare('UPDATE accounts SET balance = ?, balance_at = ? WHERE id = ?').run(closing.balance, at, account.id);
+      db.prepare('INSERT INTO balance_history (account_id, date, balance) VALUES (?,?,?) ON CONFLICT(account_id, date) DO UPDATE SET balance = excluded.balance').run(account.id, closing.date, closing.balance);
+      balance = closing;
+    }
+  }
+  return { added, skipped, pendingAdded, pendingKnown, balance };
 }

@@ -404,12 +404,15 @@ function ImportFile({ sampleData, onDone }: { sampleData: boolean; onDone: () =>
   const [fileName, setFileName] = useState('');
   const [pv, setPv] = useState<any>(null);
   const [flip, setFlip] = useState(false);
-  const [target, setTarget] = useState('new');
-  const [name, setName] = useState('Apple Card');
-  const [type, setType] = useState('credit');
+  // The account last imported into on this device is offered first, since the same accounts come in every month.
+  const remembered = (() => { try { return localStorage.getItem('ledger-import-target') || 'new'; } catch { return 'new'; } })();
+  const [target, setTarget] = useState(remembered);
+  const [name, setName] = useState('Everyday account');
+  const [type, setType] = useState('checking');
   const [err, setErr] = useState('');
   const [done, setDone] = useState('');
 
+  if (accounts && target !== 'new' && !accounts.some((a) => String(a.id) === target)) setTarget('new');
   const loadPreview = async (text: string, flipValue?: boolean) => {
     setErr('');
     try {
@@ -435,8 +438,9 @@ function ImportFile({ sampleData, onDone }: { sampleData: boolean; onDone: () =>
     try {
       const body = target === 'new' ? { csv, flip, new_account: { name, type } } : { csv, flip, account_id: Number(target) };
       const r = await api('/api/import', { method: 'POST', body });
+      try { localStorage.setItem('ledger-import-target', target === 'new' ? '' : target); } catch { /* private window */ }
       const pend = (r.pendingAdded || 0) + (r.pendingKnown || 0);
-      setDone(`${r.added} transaction${r.added === 1 ? '' : 's'} imported${r.skipped ? `, ${r.skipped} already there and skipped` : ''}.${pend ? ` ${pend} pending charge${pend === 1 ? '' : 's'} in the file: ${r.pendingAdded} added as waiting for the bank, ${r.pendingKnown} you had already entered.` : ''}`);
+      setDone(`${r.added} transaction${r.added === 1 ? '' : 's'} imported${r.skipped ? `, ${r.skipped} already there and skipped` : ''}.${pend ? ` ${pend} pending charge${pend === 1 ? '' : 's'} in the file: ${r.pendingAdded} added as waiting for the bank, ${r.pendingKnown} you had already entered.` : ''}${r.balance ? ` Balance set to ${cents(r.balance.balance)}, as at ${r.balance.date}.` : ''}`);
       setCsv('');
       setPv(null);
       setFileName('');
@@ -451,7 +455,7 @@ function ImportFile({ sampleData, onDone }: { sampleData: boolean; onDone: () =>
     <section className="card">
       <div className="card-head"><h2>Import a file</h2></div>
       <p className="sub first">
-        For accounts the bank connection can't reach, such as Apple Card, and for your checking account's pending charges, which the connection doesn't list. Export the transactions as a CSV file and choose it here. Importing the same file twice won't create duplicates.
+        Export each account's transactions from your bank's internet banking as a CSV file (once a month is plenty, and a year at a time works for the first one) and choose it here. CommBank, NAB, ANZ, Westpac, UBank and most other banks' files are read as they come, dates day first. Months that overlap, or the same file twice, won't create duplicates. If the file lists a balance, the account's balance is set from it.
         {sampleData ? ' Your first import replaces the sample data.' : ''}
       </p>
       <label className="field file"><span>CSV file</span><input type="file" accept=".csv,text/csv" onChange={pick} /></label>
@@ -459,7 +463,7 @@ function ImportFile({ sampleData, onDone }: { sampleData: boolean; onDone: () =>
       {reading && <StatementReader forImport onClose={() => setReading(false)} onSaved={() => { reload(); onDone(); }} />}
       {pv && (
         <>
-          <p className="sub"><b>{fileName}</b>: {pv.count} transactions from {pv.from} to {pv.to}, {cents(pv.spending)} of spending.{pv.pending ? ` Plus ${pv.pending} pending charge${pv.pending === 1 ? '' : 's'}, which will be kept as waiting for the bank.` : ''}</p>
+          <p className="sub"><b>{fileName}</b>: {pv.count} transactions from {pv.from} to {pv.to}, {cents(pv.spending)} of spending.{pv.closing ? ` Balance at the end: ${cents(pv.closing.balance)} on ${pv.closing.date}.` : ' No balance column, so set the balance yourself on the Accounts page.'}{pv.pending ? ` Plus ${pv.pending} pending charge${pv.pending === 1 ? '' : 's'}, which will be kept as waiting for the bank.` : ''}</p>
           <table className="table">
             <thead><tr><th>Date</th><th>Description</th><th className="r">Amount</th></tr></thead>
             <tbody>
@@ -476,7 +480,7 @@ function ImportFile({ sampleData, onDone }: { sampleData: boolean; onDone: () =>
             <label>Import into
               <select value={target} onChange={(e) => setTarget(e.target.value)}>
                 <option value="new">A new account</option>
-                {accounts?.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.institution})</option>)}
+                {accounts?.map((a) => <option key={a.id} value={String(a.id)}>{a.name} ({a.institution})</option>)}
               </select>
             </label>
             {target === 'new' && (
@@ -2121,7 +2125,7 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
       )}
       {needsPassword ? null : <Fold id="currency" title="Currency" note={`Amounts are written in ${currencyCode()}`}><CurrencySettings /></Fold>}
       {needsPassword ? null : <Fold id="budget-month" title="Budget month" note={`Starts on ${budgetDayWords(budgetStartDay())}`}><BudgetMonth /></Fold>}
-      {needsPassword ? null : <Fold id="import" title="Import a file" note="For accounts the bank connection can't reach, such as Apple Card"><ImportFile sampleData={s.sampleData} onDone={refresh} /></Fold>}
+      {needsPassword ? null : <Fold id="import" title="Import a file" note="Your bank's CSV export, monthly or a year at a time"><ImportFile sampleData={s.sampleData} onDone={refresh} /></Fold>}
 
       {needsPassword ? null : <p className="sub"><button className="link" onClick={() => dispatchEvent(new Event('ledger-tour'))}>Take the tour</button> to be shown round the app. <button className="link" onClick={() => dispatchEvent(new Event('ledger-setup'))}>Open the setup guide</button> to go through your household, accounts, paydays and budgets step by step. <a href="#about">About Ledger</a> explains how everything works, and is where to ask for something or report a problem.</p>}
 
