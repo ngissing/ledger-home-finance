@@ -120,7 +120,8 @@ export async function consentLink(action) {
   const t = await token('CLIENT_ACCESS', user);
   const u = new URL(CONSENT);
   u.searchParams.set('token', t);
-  if (action === 'manage') u.searchParams.set('action', 'manage');
+  // With a consent already in place Basiq's page opens on that consent; 'connect' goes straight to the bank list.
+  if (action === 'manage' || action === 'connect') u.searchParams.set('action', action);
   return u.toString();
 }
 

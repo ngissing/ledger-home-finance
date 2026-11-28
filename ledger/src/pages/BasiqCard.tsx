@@ -90,7 +90,7 @@ export function BasiqCard({ onChanged }: { onChanged: () => void }) {
           {opened && <p className="advice">Finished on Basiq's page? Press Sync now. A new bank can take a minute or two to arrive.</p>}
           <div className="add-actions" style={{ flexWrap: 'wrap' }}>
             <button className="primary" disabled={!!busy} onClick={() => run('Syncing… the first read can take a minute', () => api('/api/basiq/sync', { method: 'POST' }))}>Sync now</button>
-            <button disabled={!!busy} onClick={() => openConsent(() => api('/api/basiq/link', { method: 'POST', body: {} }))}>Connect a bank</button>
+            <button disabled={!!busy} onClick={() => openConsent(() => api('/api/basiq/link', { method: 'POST', body: { action: 'connect' } }))}>Connect a bank</button>
             <button disabled={!!busy} onClick={() => openConsent(() => api('/api/basiq/link', { method: 'POST', body: { action: 'manage' } }))}>Manage consents</button>
             <button disabled={!!busy} onClick={() => confirm('Disconnect Basiq? Your accounts and transactions stay, but they stop updating. To withdraw consent itself, use "Manage consents" first or your bank\'s app.') && run('', () => api('/api/basiq/disconnect', { method: 'POST' }))}>Disconnect</button>
           </div>
