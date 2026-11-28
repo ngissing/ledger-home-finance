@@ -53,8 +53,10 @@ const iso = (y, m, d) => {
   if (!(mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31)) return null;
   return `${year4(String(y))}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
 };
+// UBank writes the time first ("17:40 27-11-26"); others put it after the date or leave it out.
+const LEADING_TIME = /^\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\s+/i;
 function toDate(v, dayFirst = true) {
-  const s = String(v || '').trim();
+  const s = String(v || '').trim().replace(LEADING_TIME, '');
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (m) return iso(m[1], m[2], m[3]);
   m = s.match(NUMERIC);
@@ -70,7 +72,7 @@ function toDate(v, dayFirst = true) {
 function dayFirstIn(cells) {
   let dayFirst = null;
   for (const c of cells) {
-    const m = String(c || '').trim().match(NUMERIC);
+    const m = String(c || '').trim().replace(LEADING_TIME, '').match(NUMERIC);
     if (!m) continue;
     if (Number(m[1]) > 12) return true;
     if (Number(m[2]) > 12) dayFirst = false;
@@ -125,7 +127,7 @@ function guessColumns(rows) {
   const numeric = cols.filter((i) => i !== date && share(i, (v) => toNumber(v) != null) > 0.8);
   const text = cols.filter((i) => i !== date && !numeric.includes(i))
     .sort((a, b) => sample.reduce((t, r) => t + String(r[b] ?? '').length, 0) - sample.reduce((t, r) => t + String(r[a] ?? '').length, 0));
-  return { date, merchant: [text[0] ?? -1], amount: numeric[0] ?? -1, debit: -1, credit: -1, balance: numeric[1] ?? -1, type: -1 };
+  return { date, merchant: [text[0] ?? -1], amount: numeric[0] ?? -1, debit: -1, credit: -1, balance: numeric[1] ?? -1, type: -1, from: -1, to: -1, account: -1, category: -1 };
 }
 
 /** Read a CSV into rows of { date, merchant, amount, balance } where spending is negative. */
@@ -151,6 +153,11 @@ export function readFile(text, flip) {
       credit: find(headers, [/^credit/, /credit/, /deposit/, /money in/, /paid in/], notCard),
       balance: find(headers, [/^balance$/, /balance/]),
       type: find(headers, [/^type$/, /transaction type/]),
+      // Files that hold several accounts: UBank names the account money left (From) and arrived in (To).
+      from: find(headers, [/^from account$/]),
+      to: find(headers, [/^to account$/]),
+      account: find(headers, [/^account$/, /^account name$/]),
+      category: find(headers, [/^category$/, /^categories$/]),
     };
   }
   if (col.date < 0 || !col.merchant.length || col.merchant[0] < 0 || (col.amount < 0 && col.debit < 0 && col.credit < 0)) {
@@ -170,7 +177,10 @@ export function readFile(text, flip) {
     const said = col.merchant.map((i) => String(r[i] ?? '').trim()).find(Boolean);
     const merchant = String(said || 'Unknown').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Unknown';
     const balance = col.balance >= 0 ? toNumber(r[col.balance]) : null;
-    out.push({ date, merchant, amount, balance, type: col.type >= 0 ? String(r[col.type] || '').toLowerCase() : '', pending: PENDING.test(merchant) });
+    const cell = (i) => (i >= 0 ? String(r[i] ?? '').trim() : '');
+    // The account the row belongs to: where money left for a debit, where it arrived for a credit.
+    const account = cell(col.account) || (amount < 0 ? cell(col.from) || cell(col.to) : cell(col.to) || cell(col.from));
+    out.push({ date, merchant, amount, balance, account, bankCategory: cell(col.category), type: col.type >= 0 ? String(r[col.type] || '').toLowerCase() : '', pending: PENDING.test(merchant) });
   }
   if (!out.length) throw new Error("Couldn't read any transactions from that file.");
   // Card exports usually list purchases as positive numbers. Detect that from
@@ -194,6 +204,17 @@ function closingBalance(rows) {
   return { date: last.date, balance: last.balance };
 }
 
+function accountsIn(rows) {
+  const by = new Map();
+  for (const r of rows) {
+    if (!r.account) continue;
+    const a = by.get(r.account) || { name: r.account, count: 0, from: r.date, to: r.date };
+    a.count++; if (r.date < a.from) a.from = r.date; if (r.date > a.to) a.to = r.date;
+    by.set(r.account, a);
+  }
+  return by.size > 1 ? [...by.values()].sort((a, b) => b.count - a.count) : [];
+}
+
 export function preview(text, flip) {
   const { rows: all, suggestFlip, flipped } = readFile(text, flip);
   const rows = all.filter((r) => !r.pending).length ? all.filter((r) => !r.pending) : all;
@@ -204,6 +225,8 @@ export function preview(text, flip) {
     spending: Math.round(-rows.filter((r) => r.amount < 0).reduce((a, r) => a + r.amount, 0) * 100) / 100,
     sample: rows.slice(0, 6).map(({ date, merchant, amount }) => ({ date, merchant, amount })),
     closing: closingBalance(rows),
+    // More than one account in the file: each is listed so it can go to an account of its own.
+    accounts: accountsIn(all),
   };
 }
 
@@ -212,11 +235,70 @@ export function preview(text, flip) {
 db.exec('CREATE TABLE IF NOT EXISTS file_rows (id TEXT PRIMARY KEY)');
 if (!db.prepare('PRAGMA table_info(file_rows)').all().some((c) => c.name === 'tx_id')) db.exec('ALTER TABLE file_rows ADD COLUMN tx_id INTEGER');
 
-export function importFile(text, flip, accountId) {
+// The bank's own categories (UBank and others put one on every row), as Ledger's. A merchant rule the
+// household has taught Ledger still wins; a bank category with no match here falls back to Ledger's guess.
+// A few that Australian banks use and Ledger had no home for get categories of their own when first seen.
+const BANK_CATEGORIES = [
+  [/^groceries/i, 'Groceries'],
+  [/eating|drinking out|takeaway|food delivery|restaurant|cafe|alcohol/i, 'Dining out'],
+  [/petrol|fuel|parking|vehicle|car |tolls|public transport|transport/i, 'Gas and car'],
+  [/utilities|phone|internet|electricity|gas bill|water/i, 'Bills and utilities'],
+  [/subscription|apps|streaming/i, 'Subscriptions'],
+  [/insurance/i, 'Insurance'],
+  [/health|medical|pharmacy|gym|fitness/i, 'Health'],
+  [/holiday|travel|accommodation/i, 'Travel'],
+  [/entertainment|hobbies|books|games/i, 'Entertainment'],
+  [/shopping|clothing|electronics|furniture|homewares|beauty|grooming|gifts|renovation|maintenance/i, 'Shopping'],
+  [/^rent|mortgage|housing/i, 'Rent'],
+  [/salary|wages|^income/i, 'Income'],
+  [/transfer/i, 'Transfer'],
+  [/fees|interest charged/i, 'Fees and interest'],
+  [/children|family|childcare|kids/i, 'Kids and family', '🧸', '#c27ba0'],
+  [/work expenses/i, 'Work expenses', '💼', '#5b6b8c'],
+  [/professional services/i, 'Professional services', '🧾', '#7a7f8c'],
+  [/donation|charity/i, 'Donations', '🎗️', '#b0413e'],
+  [/education|school|tuition/i, 'Education', '🎓', '#3f7fbf'],
+  [/pets?$/i, 'Pets'],
+];
+function bankCategorizer(accountType) {
+  const categorize = makeCategorizer();
+  const find = db.prepare('SELECT id FROM categories WHERE COALESCE(key, name) = ? OR name = ? LIMIT 1');
+  const rule = db.prepare('SELECT 1 FROM rules WHERE merchant = ?');
+  const made = new Map();
+  const idFor = (name, icon, color) => {
+    if (made.has(name)) return made.get(name);
+    let id = find.get(name, name)?.id;
+    if (!id && name === 'Rent') id = find.get('Housing', 'Housing')?.id;
+    if (!id && icon) {
+      const sort = (db.prepare("SELECT MAX(sort) m FROM categories WHERE kind = 'expense'").get().m || 10) + 0.1;
+      id = Number(db.prepare("INSERT INTO categories (name, icon, color, kind, fixed, budget, sort) VALUES (?, ?, ?, 'expense', 0, 0, ?)").run(name, icon, color, sort).lastInsertRowid);
+    }
+    made.set(name, id ?? null);
+    return id ?? null;
+  };
+  return (merchant, amount, bankCategory) => {
+    if (bankCategory && !rule.get(merchant)) {
+      const hit = BANK_CATEGORIES.find(([re]) => re.test(bankCategory));
+      if (hit && !(hit[1] === 'Income' && amount < 0)) {
+        const id = idFor(hit[1], hit[2], hit[3]);
+        if (id) return id;
+      }
+    }
+    return categorize(merchant, amount, accountType);
+  };
+}
+
+export function importFile(text, flip, accountId, only) {
+  const { rows: all } = readFile(text, flip);
+  // `only`: the one account of a several-account file that goes into this Ledger account.
+  return importRows(only == null ? all : all.filter((r) => r.account === only), accountId);
+}
+
+export function importRows(rows, accountId) {
   const account = db.prepare('SELECT id, type, manual FROM accounts WHERE id = ?').get(Number(accountId));
   if (!account) throw new Error('Choose an account to import into.');
-  const { rows } = readFile(text, flip);
-  const categorize = makeCategorizer();
+  const pick = bankCategorizer(account.type);
+  const categorize = (merchant, amount) => pick(merchant, amount, '');
   const claimRule = db.prepare('SELECT pct, kind FROM deduct_rules WHERE ? LIKE merchant ORDER BY length(merchant) DESC LIMIT 1');
   // A row is already here under its own fingerprint, or was and the bank's entry has since taken it over (file_rows).
   const exists = db.prepare('SELECT date FROM transactions WHERE sfin_id = ?1 UNION ALL SELECT (SELECT date FROM transactions WHERE id = f.tx_id) FROM file_rows f WHERE f.id = ?1');
@@ -234,8 +316,11 @@ export function importFile(text, flip, accountId) {
   // reaching back that far added them all again. Only rows that were here before this import began count
   // (`before`), so two alike in one file are still two; and a row of this file that is matched some other way
   // (its fingerprint, or a waiting entry it took over) uses up one of the matches for its day and amount.
-  const before = db.prepare('SELECT COALESCE(MAX(id), 0) m FROM transactions').get().m;
-  const synced = db.prepare(`SELECT COUNT(*) n FROM transactions t WHERE account_id = ? AND date = ? AND split_of IS NULL AND waiting = 0 AND (sfin_id IS NULL OR sfin_id NOT LIKE 'csv:%' OR t.id <= ${before})
+  // `before` is read after the sample data is cleared (below): new rows can reuse the ids the sample rows
+  // freed, and read earlier they would count as already here (found 2026-11-28 on a first UBank import,
+  // where a second charge of the same amount on the same day was skipped).
+  let before = 0;
+  const synced = db.prepare(`SELECT COUNT(*) n FROM transactions t WHERE account_id = ? AND date = ? AND split_of IS NULL AND waiting = 0 AND (sfin_id IS NULL OR sfin_id NOT LIKE 'csv:%' OR t.id <= ?)
     AND ABS(amount + COALESCE((SELECT SUM(k.amount) FROM transactions k WHERE k.split_of = t.id), 0) - ?) < 0.005`);
   const matched = {};
   let added = 0, skipped = 0, pendingAdded = 0, pendingKnown = 0;
@@ -247,6 +332,7 @@ export function importFile(text, flip, accountId) {
   db.exec('BEGIN');
   try {
     removeSampleData();
+    before = db.prepare('SELECT COALESCE(MAX(id), 0) m FROM transactions').get().m;
     // Pending charges: one you've already entered is left alone; the rest are added as waiting.
     const used = new Set();
     for (const t of pending) {
@@ -269,9 +355,9 @@ export function importFile(text, flip, accountId) {
       // A purchase you typed in ahead of the statement: this row takes over your entry.
       const mine = findWaiting(account.id, t.date, t.amount, t.merchant);
       if (mine) { settle(mine.id, id, t.date, t.amount, t.merchant); matched[sameDay] = (matched[sameDay] || 0) + 1; added++; continue; }
-      if ((matched[sameDay] || 0) < synced.get(account.id, t.date, t.amount).n) { matched[sameDay] = (matched[sameDay] || 0) + 1; skipped++; continue; }
+      if ((matched[sameDay] || 0) < synced.get(account.id, t.date, before, t.amount).n) { matched[sameDay] = (matched[sameDay] || 0) + 1; skipped++; continue; }
       const claim = t.amount < 0 ? claimRule.get(t.merchant) : null;
-      insert.run(account.id, t.date, t.merchant, t.amount, categorize(t.merchant, t.amount, account.type), '', id, claim?.pct ?? 0, claim?.kind ?? 'vipkid');
+      insert.run(account.id, t.date, t.merchant, t.amount, pick(t.merchant, t.amount, t.bankCategory), '', id, claim?.pct ?? 0, claim?.kind ?? 'vipkid');
       added++;
     }
     db.exec('COMMIT');

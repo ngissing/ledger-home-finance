@@ -411,6 +411,18 @@ function ImportFile({ sampleData, onDone }: { sampleData: boolean; onDone: () =>
   const [type, setType] = useState('checking');
   const [err, setErr] = useState('');
   const [done, setDone] = useState('');
+  // A file holding several accounts (UBank's): where each one goes, remembered on this device for next month.
+  type Dest = { to: string; name: string; type: string };
+  const [dests, setDests] = useState<Record<string, Dest>>({});
+  const readMap = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem('ledger-import-map') || '{}'); } catch { return {}; } };
+  const planFor = (list: any[]) => {
+    const map = readMap(), out: Record<string, Dest> = {};
+    for (const a of list) {
+      const known = map[a.name] && accounts?.some((x) => String(x.id) === map[a.name]) ? map[a.name] : 'new';
+      out[a.name] = { to: known, name: a.name, type: /sav/i.test(a.name) ? 'savings' : 'checking' };
+    }
+    setDests(out);
+  };
 
   if (accounts && target !== 'new' && !accounts.some((a) => String(a.id) === target)) setTarget('new');
   const loadPreview = async (text: string, flipValue?: boolean) => {
@@ -419,6 +431,7 @@ function ImportFile({ sampleData, onDone }: { sampleData: boolean; onDone: () =>
       const p = await api('/api/import/preview', { method: 'POST', body: { csv: text, flip: flipValue } });
       setPv(p);
       setFlip(p.flipped);
+      if (p.accounts?.length) planFor(p.accounts);
     } catch (e: any) {
       setPv(null);
       setErr(e.message);
@@ -433,7 +446,32 @@ function ImportFile({ sampleData, onDone }: { sampleData: boolean; onDone: () =>
     setFileName(file.name);
     loadPreview(text);
   };
+  const runSplit = async () => {
+    const split = pv.accounts.map((a: any) => {
+      const d = dests[a.name];
+      if (!d || d.to === 'skip') return { file: a.name, skip: true };
+      return d.to === 'new' ? { file: a.name, new_account: { name: d.name.trim(), type: d.type } } : { file: a.name, account_id: Number(d.to) };
+    });
+    if (split.some((p: any) => p.new_account && !p.new_account.name)) return setErr('Give each new account a name.');
+    try {
+      const r = await api('/api/import', { method: 'POST', body: { csv, flip, split } });
+      // Remember where each of the file's accounts went, so next month's file goes to the same places.
+      try {
+        const map = readMap();
+        const fresh = await api('/api/import/accounts');
+        for (const part of split) {
+          if (part.skip) continue;
+          const id = part.account_id ?? fresh.find((a: any) => a.name === part.new_account.name)?.id;
+          if (id) map[part.file] = String(id);
+        }
+        localStorage.setItem('ledger-import-map', JSON.stringify(map));
+      } catch { /* private window: asked again next time */ }
+      setDone(`${r.added} transaction${r.added === 1 ? '' : 's'} imported${r.skipped ? `, ${r.skipped} already there and skipped` : ''}, across ${r.parts.length} account${r.parts.length === 1 ? '' : 's'}.`);
+      setCsv(''); setPv(null); setFileName(''); reload(); onDone();
+    } catch (e: any) { setErr(e.message); }
+  };
   const run = async () => {
+    if (pv?.accounts?.length) return runSplit();
     if (target === 'new' && !name.trim()) return setErr('Enter a name for the new account.');
     try {
       const body = target === 'new' ? { csv, flip, new_account: { name, type } } : { csv, flip, account_id: Number(target) };
@@ -476,6 +514,32 @@ function ImportFile({ sampleData, onDone }: { sampleData: boolean; onDone: () =>
             <input type="checkbox" checked={flip} onChange={(e) => loadPreview(csv, e.target.checked)} />
             Purchases are positive numbers in this file (green amounts above should be payments and refunds, not purchases)
           </label>
+          {pv.accounts?.length > 0 ? (
+            <div className="stack" style={{ marginTop: 12, gap: 10 }}>
+              <p className="sub">This file holds {pv.accounts.length} accounts. Choose where each one goes:</p>
+              {pv.accounts.map((a: any) => {
+                const d = dests[a.name] || { to: 'new', name: a.name, type: 'checking' };
+                const set = (c: Partial<Dest>) => setDests({ ...dests, [a.name]: { ...d, ...c } });
+                return (
+                  <div key={a.name} className="add-grid">
+                    <label>{a.name} <small>{a.count} transactions, {a.from} to {a.to}</small>
+                      <select value={d.to} onChange={(e) => set({ to: e.target.value })}>
+                        <option value="new">A new account</option>
+                        {accounts?.map((x) => <option key={x.id} value={String(x.id)}>{x.name} ({x.institution})</option>)}
+                        <option value="skip">Don't import</option>
+                      </select>
+                    </label>
+                    {d.to === 'new' && (
+                      <>
+                        <label>Account name<input type="text" value={d.name} onChange={(e) => { set({ name: e.target.value }); setErr(''); }} /></label>
+                        <label>Type<select value={d.type} onChange={(e) => set({ type: e.target.value })}>{TYPES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></label>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
           <div className="add-grid" style={{ marginTop: 12 }}>
             <label>Import into
               <select value={target} onChange={(e) => setTarget(e.target.value)}>
@@ -492,6 +556,7 @@ function ImportFile({ sampleData, onDone }: { sampleData: boolean; onDone: () =>
               </>
             )}
           </div>
+          )}
           <div className="add-actions"><button className="primary" onClick={run}>Import {pv.count} transactions</button></div>
         </>
       )}

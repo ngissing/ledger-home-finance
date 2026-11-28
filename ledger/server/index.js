@@ -1329,6 +1329,29 @@ app.post('/api/import/preview', (req, res) => {
   try { res.json(importer.preview(req.body?.csv, req.body?.flip)); } catch (e) { res.status(400).json({ error: e.message }); }
 });
 app.post('/api/import', (req, res) => {
+  // A file with several accounts in it (UBank's): `split` says where each goes, as
+  // [{ file: 'Pay Account', account_id } | { file, new_account: { name, type } } | { file, skip: true }].
+  if (Array.isArray(req.body?.split)) {
+    try {
+      importer.readFile(req.body?.csv, req.body?.flip);
+      const parts = req.body.split.slice(0, 20).filter((p) => p && typeof p.file === 'string' && !p.skip);
+      for (const p of parts) {
+        if (p.new_account && (!String(p.new_account.name || '').trim() || !ACCOUNT_TYPES.includes(p.new_account.type))) return res.status(400).json({ error: `Choose a name and type for ${p.file}.` });
+        if (!p.new_account && !db.prepare('SELECT 1 FROM accounts WHERE id = ?').get(Number(p.account_id))) return res.status(400).json({ error: `Choose where ${p.file} goes.` });
+      }
+      const results = [];
+      for (const p of parts) {
+        const id = p.new_account
+          ? Number(db.prepare('INSERT INTO accounts (name, institution, type, balance, manual) VALUES (?,?,?,0,1)').run(String(p.new_account.name).trim().slice(0, 80), 'Imported from a file', p.new_account.type).lastInsertRowid)
+          : Number(p.account_id);
+        results.push({ file: p.file, ...importer.importFile(req.body.csv, req.body.flip, id, p.file) });
+      }
+      const sum = (k) => results.reduce((t, r) => t + (r[k] || 0), 0);
+      return res.json({ added: sum('added'), skipped: sum('skipped'), pendingAdded: sum('pendingAdded'), pendingKnown: sum('pendingKnown'), parts: results });
+    } catch (e) {
+      return res.status(400).json({ error: e.message });
+    }
+  }
   try {
     let accountId = req.body?.account_id;
     const fresh = req.body?.new_account;
